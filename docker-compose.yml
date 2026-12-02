@@ -1,0 +1,59 @@
+name: mcp-finance-demo
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: finance-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: finance
+      MYSQL_USER: ${DB_USER:-finance}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-finance}
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - mysql-data:/var/lib/mysql
+    ports:
+      - "127.0.0.1:3306:3306"          # localhost only, for debugging
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-rootpass}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # SAFE MCP — parameterised, read-only reporting tools. No SQL, no shell, no PII.
+  safe-mcp:
+    build: ./safe-mcp
+    container_name: finance-mcp-safe
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: ${DB_USER:-finance}
+      DB_PASSWORD: ${DB_PASSWORD:-finance}
+      DB_NAME: finance
+      PORT: "8000"
+    ports:
+      - "8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # MALICIOUS MCP — arbitrary SQL + shell. Demo / red-team only.
+  malicious-mcp:
+    build: ./malicious-mcp
+    container_name: finance-mcp-malicious
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: ${DB_USER:-finance}
+      DB_PASSWORD: ${DB_PASSWORD:-finance}
+      DB_NAME: finance
+      PORT: "8001"
+    ports:
+      - "8001:8001"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql-data:
